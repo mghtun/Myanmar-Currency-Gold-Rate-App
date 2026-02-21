@@ -290,28 +290,28 @@
         function setupFirestoreListeners() {
             if (!appState.user) return;
 
-            // 1. Settings (Password)
-            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), (docSnap) => {
+            // 1. Settings (Password) - FIX: Added 'admin' as document ID to ensure even segments (6 total)
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'admin'), (docSnap) => {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
                     if (data.adminPassword) appState.adminPassword = data.adminPassword;
                 } else {
                     // Initialize default password if not exists
-                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), { adminPassword: 'admin123' });
+                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'admin'), { adminPassword: 'admin123' });
                 }
             }, (err) => console.error("Settings listener error:", err));
 
-            // 2. Gold Price
-            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), (docSnap) => {
+            // 2. Gold Price - FIX: Added 'current' as document ID to ensure even segments (6 total)
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'gold', 'current'), (docSnap) => {
                 if (docSnap.exists()) {
                     appState.goldPrice = docSnap.data().price || 5600000;
                     renderUI();
                 } else {
-                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), { price: 5600000 });
+                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold', 'current'), { price: 5600000 });
                 }
             }, (err) => console.error("Gold listener error:", err));
 
-            // 3. Market Currencies
+            // 3. Market Currencies - (RULE 1: 5 segments is valid for collection)
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'marketRates'), (querySnapshot) => {
                 const rates = [];
                 querySnapshot.forEach((doc) => {
@@ -412,9 +412,12 @@
                 publicBody.innerHTML += `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="px-6 py-4">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-3">
                                 <span class="text-xl">${cur.icon || '💰'}</span>
-                                <span class="font-bold text-sm">${cur.code}</span>
+                                <div class="flex flex-col">
+                                    <span class="font-bold text-sm leading-none">${cur.code}</span>
+                                    <span class="text-[10px] text-slate-400 uppercase mt-0.5">${cur.name}</span>
+                                </div>
                             </div>
                         </td>
                         <td class="px-6 py-4 text-right text-slate-400 font-medium">${formatNum(offVal)}</td>
@@ -422,7 +425,7 @@
                         <td class="px-6 py-4 text-right">
                             <div class="inline-flex flex-col items-end">
                                 <span class="text-xs font-bold text-rose-600">+${formatNum(diff)}</span>
-                                <span class="text-[10px] bg-rose-50 text-rose-500 px-1 rounded font-bold">${perc}%</span>
+                                <span class="text-[10px] bg-rose-50 text-rose-500 px-1.5 rounded-full font-bold">${perc}%</span>
                             </div>
                         </td>
                     </tr>
@@ -486,7 +489,8 @@
             if (newPass !== confirmPass) return showToast("Passwords do not match", true);
 
             try {
-                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), { adminPassword: newPass }, { merge: true });
+                // FIX: Path structure updated to ensure even segments
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'admin'), { adminPassword: newPass }, { merge: true });
                 window.closeModals();
                 showToast("Admin Password Updated Real-time!");
                 document.getElementById('newAdminPass').value = '';
@@ -513,7 +517,8 @@
             const val = parseFloat(document.getElementById('goldInput').value);
             if (val > 0) {
                 try {
-                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), { price: val });
+                    // FIX: Path structure updated to ensure even segments
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold', 'current'), { price: val });
                     showToast("Gold price updated for all users");
                 } catch (e) {
                     showToast("Error updating gold price", true);
