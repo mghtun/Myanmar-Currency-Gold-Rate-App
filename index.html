@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MMR Rate Firebase Real-time Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pyidaungsu:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Pyidaungsu', sans-serif;
+            background-color: #f1f5f9;
+        }
+        .card-emerald { background: linear-gradient(135deg, #064e3b 0%, #065f46 100%); }
+        .card-amber { background: linear-gradient(135deg, #b45309 0%, #d97706 100%); }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="bg-emerald-600 p-1.5 rounded-lg text-white">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                </div>
+                <h1 class="font-bold text-lg">MMR <span class="text-emerald-600">Market</span></h1>
+            </div>
+            <div id="navActions">
+                <!-- Injected by JS -->
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto px-4 py-6 flex-grow w-full">
+        
+        <!-- View Switcher -->
+        <div id="publicView">
+            <div class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold">ဈေးကွက်ပေါက်ဈေးများ</h2>
+                    <p class="text-slate-500 text-sm flex items-center gap-1">
+                        <i data-lucide="clock" class="w-3 h-3"></i>
+                        နောက်ဆုံးပြင်ဆင်ချိန်: <span id="lastUpdated">--:-- --</span>
+                    </p>
+                </div>
+                <div id="statusIndicator" class="flex items-center gap-2 text-xs font-medium text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full cursor-pointer" onclick="fetchOfficialRates()">
+                    <span id="statusDot" class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                    <span id="statusText">Checking CBM Connection...</span>
+                    <i data-lucide="refresh-cw" class="w-3 h-3 ml-1"></i>
+                </div>
+            </div>
+
+            <!-- Top Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <div class="card-emerald rounded-3xl p-6 text-white shadow-xl shadow-emerald-900/10 relative overflow-hidden">
+                    <div class="relative z-10">
+                        <div class="mb-1 text-emerald-100 text-sm">US Dollar (Market Rate)</div>
+                        <div class="text-4xl font-bold" id="mainUsdPrice">0,000 MMK</div>
+                        <div class="mt-4 flex items-center gap-2 text-sm">
+                            <span id="usdDiffTag" class="bg-white/20 px-2 py-0.5 rounded">+0.0% vs CBM</span>
+                        </div>
+                    </div>
+                    <i data-lucide="dollar-sign" class="absolute -right-4 -bottom-4 w-32 h-32 text-white/5"></i>
+                </div>
+
+                <div class="card-amber rounded-3xl p-6 text-white shadow-xl shadow-amber-900/10 relative overflow-hidden">
+                    <div class="relative z-10">
+                        <div class="mb-1 text-amber-100 text-sm">အခေါက်ရွှေ (ပြင်ပပေါက်ဈေး)</div>
+                        <div class="text-4xl font-bold" id="mainGoldPrice">0,000,000 MMK</div>
+                        <div class="mt-4 text-sm italic text-amber-100">၁ ကျပ်သား လျှင်</div>
+                    </div>
+                    <i data-lucide="gem" class="absolute -right-4 -bottom-4 w-32 h-32 text-white/5"></i>
+                </div>
+            </div>
+
+            <!-- Comparison Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                <div class="px-6 py-4 border-b bg-slate-50 flex justify-between items-center">
+                    <h3 class="font-bold">နှိုင်းယှဉ်ချက်ဇယား</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="text-slate-400 text-xs uppercase font-bold">
+                                <th class="px-6 py-4">Currency</th>
+                                <th class="px-6 py-4 text-right">Official (CBM)</th>
+                                <th class="px-6 py-4 text-right">Market Rate</th>
+                                <th class="px-6 py-4 text-right">Difference</th>
+                            </tr>
+                        </thead>
+                        <tbody id="publicTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin Dashboard View -->
+        <div id="adminView" class="hidden">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold">Admin Dashboard</h2>
+                    <p class="text-slate-500 text-sm">ဈေးနှုန်းများနှင့် Admin settings များကို ပြင်ဆင်နိုင်သည်</p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="openChangePassModal()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl flex items-center gap-2 text-sm font-bold transition-all">
+                        <i data-lucide="key" class="w-4 h-4"></i> Change Password
+                    </button>
+                    <button onclick="openCrudModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl flex items-center gap-2 text-sm font-bold shadow-lg shadow-emerald-100 transition-all">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add New Currency
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-2">Local Gold Price</label>
+                    <div class="flex gap-2">
+                        <input type="number" id="goldInput" class="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Price per tical">
+                        <button onclick="updateGold()" class="bg-slate-800 text-white px-4 rounded-lg text-sm">Save</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                <div class="px-6 py-4 border-b bg-slate-50">
+                    <h3 class="font-bold">Manage Market Rates</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="text-slate-400 text-xs uppercase font-bold">
+                                <th class="px-6 py-4">Code</th>
+                                <th class="px-6 py-4">Currency Name</th>
+                                <th class="px-6 py-4 text-right">Market Price</th>
+                                <th class="px-6 py-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t py-8 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 text-center">
+            <p class="text-slate-400 text-sm font-medium tracking-wide">
+                Copyright © 2026. ALL RIGHTS RESERVED.
+            </p>
+            <p class="text-slate-600 text-sm mt-1 font-bold">
+                Developed by: <span class="text-emerald-600">MMITSG</span>
+            </p>
+        </div>
+    </footer>
+
+    <!-- Login Modal -->
+    <div id="loginModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm shadow-2xl p-8">
+            <div class="text-center mb-6">
+                <div class="bg-emerald-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="lock" class="text-emerald-600"></i>
+                </div>
+                <h3 class="text-xl font-bold">Admin Login</h3>
+                <p class="text-slate-500 text-sm">ဆက်လက်လုပ်ဆောင်ရန် Password ရိုက်ထည့်ပါ</p>
+            </div>
+            <div class="space-y-4">
+                <input type="password" id="loginPass" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-center text-lg tracking-widest" placeholder="••••••••">
+                <button onclick="handleLogin()" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-100 hover:bg-emerald-700 transition-all">Login</button>
+                <button onclick="closeModals()" class="w-full text-slate-400 font-medium py-2">မလုပ်တော့ပါ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Change Modal -->
+    <div id="passwordModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm shadow-2xl p-8">
+            <div class="text-center mb-6">
+                <h3 class="text-xl font-bold">Change Admin Password</h3>
+                <p class="text-slate-500 text-sm">Admin Password အသစ်အား သတ်မှတ်ပါ</p>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">New Password</label>
+                    <input type="password" id="newAdminPass" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="New Password">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Confirm Password</label>
+                    <input type="password" id="confirmAdminPass" class="w-full px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Confirm Password">
+                </div>
+                <button onclick="handlePasswordChange()" class="w-full bg-slate-800 text-white font-bold py-3 rounded-xl shadow-lg hover:bg-slate-900 transition-all">Change Now</button>
+                <button onclick="closeModals()" class="w-full text-slate-400 font-medium py-2">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CRUD Modal -->
+    <div id="crudModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl p-8">
+            <h3 class="text-xl font-bold mb-6" id="crudTitle">Add Currency</h3>
+            <div class="space-y-4">
+                <input type="hidden" id="editIndex">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Currency Code</label>
+                    <input type="text" id="curCode" class="w-full px-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g. USD">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Full Name</label>
+                    <input type="text" id="curName" class="w-full px-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g. US Dollar">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Market Rate (MMK)</label>
+                    <input type="number" id="curRate" class="w-full px-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g. 4500">
+                </div>
+                <div class="pt-4 flex gap-3">
+                    <button onclick="closeModals()" class="flex-1 border py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-50">Cancel</button>
+                    <button onclick="saveCurrency()" class="flex-1 bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-100">Save Data</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-32 transition-transform duration-300">
+        <div class="bg-slate-800 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3">
+            <i data-lucide="check-circle" class="text-emerald-400 w-5 h-5"></i>
+            <span id="toastMsg">Action Successful</span>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Configuration from environment
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- APP STATE ---
+        let appState = {
+            isLoggedIn: false,
+            adminPassword: 'admin123',
+            lastUpdated: new Date(),
+            goldPrice: 5600000,
+            officialRates: {},
+            marketCurrencies: [],
+            user: null
+        };
+
+        const CBM_API = "https://forex.cbm.gov.mm/api/latest";
+        const PROXY_URL = "https://api.allorigins.win/get?url=";
+
+        // --- CORE FUNCTIONS ---
+
+        async function init() {
+            // (RULE 3) Auth Before Queries
+            const initAuth = async () => {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            };
+            
+            await initAuth();
+
+            onAuthStateChanged(auth, (user) => {
+                appState.user = user;
+                if (user) {
+                    setupFirestoreListeners();
+                }
+            });
+
+            fetchOfficialRates();
+            renderUI();
+            lucide.createIcons();
+            
+            // Auto refresh CBM every 5 mins
+            setInterval(fetchOfficialRates, 300000);
+        }
+
+        // Real-time Firestore Listeners (RULE 1 & 2)
+        function setupFirestoreListeners() {
+            if (!appState.user) return;
+
+            // 1. Settings (Password)
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data.adminPassword) appState.adminPassword = data.adminPassword;
+                } else {
+                    // Initialize default password if not exists
+                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), { adminPassword: 'admin123' });
+                }
+            }, (err) => console.error("Settings listener error:", err));
+
+            // 2. Gold Price
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), (docSnap) => {
+                if (docSnap.exists()) {
+                    appState.goldPrice = docSnap.data().price || 5600000;
+                    renderUI();
+                } else {
+                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), { price: 5600000 });
+                }
+            }, (err) => console.error("Gold listener error:", err));
+
+            // 3. Market Currencies
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'marketRates'), (querySnapshot) => {
+                const rates = [];
+                querySnapshot.forEach((doc) => {
+                    rates.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Sort by rate descending (RULE 2: manual sorting)
+                appState.marketCurrencies = rates.sort((a, b) => b.rate - a.rate);
+                
+                // Default seeds if empty
+                if (rates.length === 0) seedInitialData();
+                
+                renderUI();
+            }, (err) => console.error("Rates listener error:", err));
+        }
+
+        async function seedInitialData() {
+            const defaults = [
+                { code: 'USD', name: 'US Dollar', rate: 4500, icon: '🇺🇸' },
+                { code: 'SGD', name: 'Singapore Dollar', rate: 3350, icon: '🇸🇬' },
+                { code: 'THB', name: 'Thai Baht', rate: 125, icon: '🇹🇭' },
+                { code: 'MYR', name: 'Malaysian Ringgit', rate: 950, icon: '🇲🇾' },
+                { code: 'CNY', name: 'Chinese Yuan', rate: 620, icon: '🇨🇳' },
+                { code: 'JPY', name: 'Japanese Yen', rate: 30, icon: '🇯🇵' }
+            ];
+            for (const item of defaults) {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'marketRates', item.code), item);
+            }
+        }
+
+        async function fetchOfficialRates() {
+            const statusIndicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            const statusDot = document.getElementById('statusDot');
+
+            statusText.innerText = "Connecting...";
+            statusDot.className = "w-2 h-2 bg-blue-500 rounded-full animate-spin mr-1";
+
+            try {
+                const response = await fetch(`${PROXY_URL}${encodeURIComponent(CBM_API)}&timestamp=${new Date().getTime()}`);
+                const result = await response.json();
+                const data = JSON.parse(result.contents);
+                
+                if (data && data.rates) {
+                    appState.officialRates = data.rates;
+                    appState.lastUpdated = new Date();
+                    
+                    statusIndicator.className = "flex items-center gap-2 text-xs font-medium text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full cursor-pointer";
+                    statusText.innerText = "CBM Live Connection";
+                    statusDot.className = "w-2 h-2 bg-emerald-500 rounded-full animate-pulse";
+                    renderUI();
+                }
+            } catch (e) {
+                statusIndicator.className = "flex items-center gap-2 text-xs font-medium text-amber-600 bg-amber-50 px-3 py-1 rounded-full cursor-pointer";
+                statusText.innerText = "Offline Mode (Click to retry)";
+                statusDot.className = "w-2 h-2 bg-amber-500 rounded-full";
+                renderUI();
+            }
+        }
+
+        // --- UI RENDERING ---
+
+        function renderUI() {
+            const nav = document.getElementById('navActions');
+            if (!appState.isLoggedIn) {
+                nav.innerHTML = `<button onclick="window.openLogin()" class="flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-emerald-600 transition-colors">
+                    <i data-lucide="user-circle" class="w-5 h-5"></i> Admin Login
+                </button>`;
+            } else {
+                nav.innerHTML = `
+                <div class="flex items-center gap-4">
+                    <button onclick="window.toggleView()" class="text-sm font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg">
+                        ${document.getElementById('adminView').classList.contains('hidden') ? 'Go Dashboard' : 'View Public'}
+                    </button>
+                    <button onclick="window.handleLogout()" class="text-slate-400 hover:text-rose-600"><i data-lucide="log-out" class="w-5 h-5"></i></button>
+                </div>`;
+            }
+
+            const usdData = appState.marketCurrencies.find(c => c.code === 'USD');
+            const officialUsd = parseFloat(String(appState.officialRates.USD || "0").replace(/,/g, ''));
+            
+            document.getElementById('mainUsdPrice').innerText = `${formatNum(usdData?.rate || 0)} MMK`;
+            document.getElementById('mainGoldPrice').innerText = `${formatNum(appState.goldPrice)} MMK`;
+            document.getElementById('lastUpdated').innerText = appState.lastUpdated.toLocaleTimeString();
+
+            if (officialUsd > 0) {
+                const diff = (((usdData?.rate || 0) - officialUsd) / officialUsd * 100).toFixed(1);
+                document.getElementById('usdDiffTag').innerText = `+${diff}% Higher than CBM`;
+            }
+
+            const publicBody = document.getElementById('publicTableBody');
+            publicBody.innerHTML = '';
+            appState.marketCurrencies.forEach(cur => {
+                const offVal = parseFloat(String(appState.officialRates[cur.code] || "0").replace(/,/g, ''));
+                const diff = cur.rate - offVal;
+                const perc = offVal > 0 ? ((diff / offVal) * 100).toFixed(1) : 0;
+
+                publicBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">${cur.icon || '💰'}</span>
+                                <span class="font-bold text-sm">${cur.code}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 text-right text-slate-400 font-medium">${formatNum(offVal)}</td>
+                        <td class="px-6 py-4 text-right font-bold">${formatNum(cur.rate)}</td>
+                        <td class="px-6 py-4 text-right">
+                            <div class="inline-flex flex-col items-end">
+                                <span class="text-xs font-bold text-rose-600">+${formatNum(diff)}</span>
+                                <span class="text-[10px] bg-rose-50 text-rose-500 px-1 rounded font-bold">${perc}%</span>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            const adminBody = document.getElementById('adminTableBody');
+            adminBody.innerHTML = '';
+            appState.marketCurrencies.forEach((cur, idx) => {
+                adminBody.innerHTML += `
+                    <tr>
+                        <td class="px-6 py-4 font-bold text-emerald-600">${cur.code}</td>
+                        <td class="px-6 py-4 text-sm text-slate-500">${cur.name}</td>
+                        <td class="px-6 py-4 text-right font-bold">${formatNum(cur.rate)}</td>
+                        <td class="px-6 py-4 text-right">
+                            <div class="flex justify-end gap-2">
+                                <button onclick="window.editCurrency(${idx})" class="p-2 hover:bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                <button onclick="window.deleteCurrency(${idx})" class="p-2 hover:bg-rose-50 text-rose-600 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('goldInput').value = appState.goldPrice;
+            lucide.createIcons();
+        }
+
+        // --- EXPOSED ACTIONS ---
+        window.openLogin = () => document.getElementById('loginModal').classList.remove('hidden');
+        window.openChangePassModal = () => document.getElementById('passwordModal').classList.remove('hidden');
+        window.closeModals = () => {
+            document.getElementById('loginModal').classList.add('hidden');
+            document.getElementById('crudModal').classList.add('hidden');
+            document.getElementById('passwordModal').classList.add('hidden');
+        };
+
+        window.handleLogin = () => {
+            const pass = document.getElementById('loginPass').value;
+            if (pass === appState.adminPassword) {
+                appState.isLoggedIn = true;
+                showToast("Welcome Back, Admin!");
+                window.closeModals();
+                window.toggleView(true);
+            } else {
+                showToast("Incorrect Password", true);
+            }
+        };
+
+        window.handleLogout = () => {
+            appState.isLoggedIn = false;
+            window.toggleView(false);
+            showToast("Logged out successfully");
+        };
+
+        window.handlePasswordChange = async () => {
+            const newPass = document.getElementById('newAdminPass').value;
+            const confirmPass = document.getElementById('confirmAdminPass').value;
+
+            if (newPass.length < 4) return showToast("Password is too short", true);
+            if (newPass !== confirmPass) return showToast("Passwords do not match", true);
+
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings'), { adminPassword: newPass }, { merge: true });
+                window.closeModals();
+                showToast("Admin Password Updated Real-time!");
+                document.getElementById('newAdminPass').value = '';
+                document.getElementById('confirmAdminPass').value = '';
+            } catch (e) {
+                showToast("Error updating password", true);
+            }
+        };
+
+        window.toggleView = (forceAdmin = false) => {
+            const pub = document.getElementById('publicView');
+            const adm = document.getElementById('adminView');
+            if (forceAdmin || adm.classList.contains('hidden')) {
+                pub.classList.add('hidden');
+                adm.classList.remove('hidden');
+            } else {
+                pub.classList.remove('hidden');
+                adm.classList.add('hidden');
+            }
+            renderUI();
+        };
+
+        window.updateGold = async () => {
+            const val = parseFloat(document.getElementById('goldInput').value);
+            if (val > 0) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gold'), { price: val });
+                    showToast("Gold price updated for all users");
+                } catch (e) {
+                    showToast("Error updating gold price", true);
+                }
+            }
+        };
+
+        window.openCrudModal = (idx = -1) => {
+            const modal = document.getElementById('crudModal');
+            document.getElementById('editIndex').value = idx;
+            document.getElementById('crudTitle').innerText = idx === -1 ? 'Add New Currency' : 'Update Currency';
+            
+            if (idx !== -1) {
+                const cur = appState.marketCurrencies[idx];
+                document.getElementById('curCode').value = cur.code;
+                document.getElementById('curName').value = cur.name;
+                document.getElementById('curRate').value = cur.rate;
+            } else {
+                document.getElementById('curCode').value = '';
+                document.getElementById('curName').value = '';
+                document.getElementById('curRate').value = '';
+            }
+            modal.classList.remove('hidden');
+        };
+
+        window.saveCurrency = async () => {
+            const idx = parseInt(document.getElementById('editIndex').value);
+            const data = {
+                code: document.getElementById('curCode').value.toUpperCase(),
+                name: document.getElementById('curName').value,
+                rate: parseFloat(document.getElementById('curRate').value),
+                icon: '💰'
+            };
+
+            if (!data.code || !data.rate) return showToast("Please fill all fields", true);
+
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'marketRates', data.code), data);
+                window.closeModals();
+                showToast("Saved Real-time Successfully");
+            } catch (e) {
+                showToast("Error saving currency", true);
+            }
+        };
+
+        window.editCurrency = (idx) => window.openCrudModal(idx);
+
+        window.deleteCurrency = async (idx) => {
+            if (confirm("Delete this currency?")) {
+                const cur = appState.marketCurrencies[idx];
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'marketRates', cur.code));
+                    showToast("Deleted successfully from Cloud");
+                } catch (e) {
+                    showToast("Error deleting currency", true);
+                }
+            }
+        };
+
+        // --- HELPERS ---
+        function formatNum(n) { return new Intl.NumberFormat('en-US').format(n); }
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toastMsg');
+            msgEl.innerText = msg;
+            toast.children[0].className = isError ? 'bg-rose-800 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3' : 'bg-slate-800 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3';
+            toast.classList.remove('translate-y-32');
+            setTimeout(() => toast.classList.add('translate-y-32'), 3000);
+        }
+
+        window.fetchOfficialRates = fetchOfficialRates;
+        window.onload = init;
+    </script>
+</body>
+</html>
